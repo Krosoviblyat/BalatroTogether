@@ -1,11 +1,71 @@
 return function(U,h)
     local V={};local D=BT.deck_choices
+    local g=love.graphics
+
+    function V.clear_preview()
+        if V.preview then V.preview:remove() end
+        V.preview=nil;V.preview_page=nil;V.preview_choice=nil
+    end
+
+    local function create_preview(page,key)
+        if page=='cry_antimatter' then
+            -- Guests can inspect host-approved backs even if their own profile has not unlocked them.
+            local back=G.P_CENTERS[key]
+            if back then return SMODS.create_sprite(0,0,G.CARD_W,G.CARD_H,G.ASSET_ATLAS[back.atlas or 'centers'],back.pos) end
+        else
+            local native=SMODS.RunSelect.Pages[page]
+            if native and native.create_selection_card then
+                local card=native:create_selection_card(key,1,{T={x=0,y=0}})
+                if card then
+                    card.no_ui=true
+                    -- Native tilt assumes the game canvas rather than this scaled menu.
+                    card.mouse_damping=1000000
+                    card.states.collide.can=false
+                    card.states.click.can=false
+                    card.states.hover.can=false
+                    card.states.drag.can=false
+                end
+                return card
+            end
+        end
+    end
+
+    local function draw_preview(current,key)
+        if V.preview_page~=current.key or V.preview_choice~=key then
+            V.clear_preview()
+            V.preview_page=current.key;V.preview_choice=key
+            if key and key~='random' then
+                local ok,preview=pcall(create_preview,current.key,key)
+                if ok then V.preview=preview end
+            end
+        end
+        h.rect(939,245,263,322,h.panel)
+        h.txt(current.multiple and 'DECK BACK PREVIEW' or 'CARD PREVIEW',954,264,24,h.muted,233,'center')
+        if key then h.txt(D.name(current.key,key),954,302,28,h.ink,233,'center') end
+        local object=V.preview
+        if object then
+            local transform=object.VT
+            local scale=152/(transform.h*G.TILESCALE*G.TILESIZE)
+            g.push('all')
+            g.translate(1070,425)
+            g.scale(scale)
+            local unit=G.TILESCALE*G.TILESIZE
+            g.translate(-(transform.x+transform.w/2)*unit,-(transform.y+transform.h/2)*unit)
+            object:draw()
+            g.pop()
+        elseif key=='random' then
+            h.txt('?',954,358,92,h.colors[1],233,'center')
+            h.txt('Rolled when the run starts',954,522,18,h.muted,233,'center')
+        else
+            h.txt(key and 'Preview unavailable' or 'Hover over a deck to inspect it',955,415,20,h.muted,231,'center')
+        end
+    end
     function V.open(readonly)
         V.readonly=readonly==true;V.deck=V.readonly and BT.state.deck or BT.config.deck
         V.choices=V.readonly and BT.Session.copy(BT.state.setup_choices or {}) or BT.compat.run_choices(V.deck,(BT.config.deck_options or {})[V.deck])
         V.tab=nil;V.page=1;U.navigate('deck_options')
     end
-    function V.back() U.navigate(V.readonly and 'lobby' or 'host') end
+    function V.back() V.clear_preview(); U.navigate(V.readonly and 'lobby' or 'host') end
     function V.draw(w,height)
         local pages=D.pages(V.deck,V.choices,V.readonly)
         h.backdrop(w,height,'MAKE IT YOUR DECK',BT.Session.deck_name(V.deck)..(V.readonly and ' / HOST SETTINGS' or ' / SHARED BY THE WHOLE PARTY'))
@@ -17,18 +77,30 @@ return function(U,h)
             h.button(page.name,65,205+(i-1)*62,260,49,function() V.tab=page.key;V.page=1 end,page.key==current.key and h.colors[1] or h.muted)
         end
         h.txt(current.multiple and 'Choose the decks to combine. Each selected effect applies.' or 'Choose one. Every player starts with this setting.',355,198,25,h.muted,850)
-        local pool=D.pool(current.key,V.readonly);local total=math.max(1,math.ceil(#pool/12));V.page=math.max(1,math.min(V.page,total))
+        local pool=D.pool(current.key,V.readonly);local total=math.max(1,math.ceil(#pool/8));V.page=math.max(1,math.min(V.page,total))
         if #pool==0 then h.txt('No compatible decks unlocked yet.\nAntimatter follows your Cryptid gameset and deck unlocks.',355,280,28,h.muted,820) end
-        for index=(V.page-1)*12+1,math.min(V.page*12,#pool) do
-            local entry=pool[index];local i=index-(V.page-1)*12-1;local x=355+(i%3)*288;local y=245+math.floor(i/3)*83
+        local hovered,selected
+        local mx,my=love.mouse.getPosition()
+        local modal=U.modal
+        mx=(mx-modal.x)/modal.scale;my=(my-modal.y)/modal.scale
+        for index=(V.page-1)*8+1,math.min(V.page*8,#pool) do
+            local entry=pool[index];local i=index-(V.page-1)*8-1;local x=355+(i%2)*288;local y=245+math.floor(i/2)*83
+            if mx>=x and mx<=x+273 and my>=y and my<=y+55 then hovered=entry.key end
             local chosen=current.multiple and V.choices[current.key][entry.key] or V.choices[current.key]==entry.key
-            h.button(D.name(current.key,entry.key),x,y,273,55,function()
-                if V.readonly then return end
-                if current.multiple then V.choices[current.key][entry.key]=not V.choices[current.key][entry.key] or nil
-                else V.choices[current.key]=entry.key end
-            end,chosen and h.colors[1] or h.muted)
-            h.txt(chosen and 'SELECTED' or V.readonly and 'NOT SELECTED' or current.multiple and 'CLICK TO INCLUDE' or 'CLICK TO SELECT',x,y+58,16,chosen and h.colors[1] or h.muted,273,'center')
+            if chosen and not selected then selected=entry.key end
+            local name=D.name(current.key,entry.key)
+            if V.readonly then
+                h.rect(x,y,273,55,h.panel)
+                h.txt(name,x+8,y+13,29,h.ink,257,'center')
+            else
+                h.button(name,x,y,273,55,function()
+                    if current.multiple then V.choices[current.key][entry.key]=not V.choices[current.key][entry.key] or nil
+                    else V.choices[current.key]=entry.key end
+                end,chosen and h.colors[1] or h.muted)
+            end
+            if chosen then h.txt('SELECTED',x,y+58,16,h.colors[1],273,'center') end
         end
+        draw_preview(current,hovered or (not current.multiple and V.choices[current.key]) or selected)
         h.button('<',355,590,65,37,function() V.page=V.page-1 end,h.muted,V.page>1)
         h.txt('PAGE '..V.page..' / '..total,430,597,22,h.muted,155,'center')
         h.button('>',595,590,65,37,function() V.page=V.page+1 end,h.muted,V.page<total)

@@ -176,7 +176,7 @@ local function close()
 end
 U.close=close
 local deck_view=assert(SMODS.load_file('ui/deck_options.lua',BT.id))()(U,{txt=txt,button=button,backdrop=backdrop,
-    ink=ink,muted=muted,colors=colors})
+    ink=ink,muted=muted,colors=colors,rect=rect,panel=panel})
 U.deck_options=deck_view
 local donation_view=assert(SMODS.load_file('ui/donations.lua',BT.id))()(U,{col=col,txt=txt,rect=rect,button=button,diamond=diamond,
     backdrop=backdrop,ink=ink,muted=muted,panel=panel,colors=colors})
@@ -731,6 +731,7 @@ function U.draw()
     -- immediately, avoiding one fully visible frame before its entrance.
     sync_screen()
     U.hits={};U.fields={}
+    if U.screen~='deck_options' then deck_view.clear_preview() end
     if G.OVERLAY_TUTORIAL then U.modal=nil;U.inspect_rect=nil;U.blind_rect=nil;return end
     if G.OVERLAY_MENU and not U.screen then
         -- Native deck/run-info/options menus own the screen and input. Clear
