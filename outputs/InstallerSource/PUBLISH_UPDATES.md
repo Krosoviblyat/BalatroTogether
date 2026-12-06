@@ -19,6 +19,6 @@ without changing the signed metadata; the tag must match the gameplay version.
 
 ## December 2026 publisher key rotation
 
-Install BalatroTogether-Rekey.exe once to trust releases signed with the new key.
+Install the current BalatroTogether.exe from the permanent launcher release once to trust releases signed with the new key.
 The earlier launcher cannot verify 0.8.15-dev or future updates signed with the new key.
 Keep previous version tags and signed releases intact.
