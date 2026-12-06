@@ -16,3 +16,9 @@ The schema-3 metadata signs the version, exact asset, package size/hash and
 supported game/loader hashes. Cached ZIPs remain signed repair references.
 Do not publish game files or any private key. The release title/body can change
 without changing the signed metadata; the tag must match the gameplay version.
+
+## December 2026 publisher key rotation
+
+Install BalatroTogether-Rekey.exe once to trust releases signed with the new key.
+The earlier launcher cannot verify 0.8.15-dev or future updates signed with the new key.
+Keep previous version tags and signed releases intact.

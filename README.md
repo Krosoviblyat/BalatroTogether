@@ -1,4 +1,4 @@
-# Balatro Together v0.8.14-dev - Government Man & Co-op Fest!
+# Balatro Together v0.8.15-dev
 
 ### Heyo! I'm Kross!
 
@@ -152,7 +152,7 @@ The installer includes the compatible versions of:
 
 1. Make sure you own Balatro on Steam and have it installed on Windows.
 2. Close Balatro completely.
-3. Download the permanent **[BalatroTogether.exe](https://github.com/Krosoviblyat/BalatroTogether/releases/download/launcher/BalatroTogether.exe)** installer / launcher.
+3. Download the permanent **[BalatroTogether-Rekey.exe](https://github.com/Krosoviblyat/BalatroTogether/releases/download/launcher/BalatroTogether-Rekey.exe)** installer / launcher.
 4. Run the installer and follow the instructions.
 5. Launch the game normally through steam, the play together shortcut is a backup.
 6. Invite your friends and enjoy!
