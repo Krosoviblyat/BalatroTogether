@@ -84,8 +84,8 @@ local function group(delay,draw)
     g.push();g.translate(0,(1-p)*22);draw();g.pop();U.opacity=opacity
 end
 U.group=group
-function U.navigate(screen)
-    if screen=='join' and U.screen~='join' then BT.config.room_code='';BT.config.steam_lobby='';BT.config.pin='' end
+function U.navigate(screen,keep_join_fields)
+    if not keep_join_fields and screen=='join' and U.screen~='join' then BT.config.room_code='';BT.config.steam_lobby='';BT.config.pin='' end
     U.screen=screen;U.focus=nil;U.editor=nil;U.closing=false
 end
 function U.ensure_editor(select_all)
@@ -139,6 +139,13 @@ local function fmt(n)
 end
 local function palette(id) return (BT.config.palette==2 and alt or colors)[id] or ink end
 local function me() return BT.state and BT.state.players[tostring(BT.client.id)] end
+local function submit_connection(is_host)
+    BT.persist()
+    if is_host then BT.client.host(BT.config.transport)
+    elseif BT.config.transport=='tcp' then BT.client.join()
+    else BT.client.join_code(BT.config.room_code) end
+    if U.screen=='lobby' then U.navigate('lobby') end
+end
 local function backdrop(w,h,title,sub)
     col({0.04,0.10,0.08},0.92);g.rectangle('fill',0,0,w,h)
     rect(20,15,w-40,h-56,bg,12,0.97)
@@ -153,7 +160,7 @@ local function backdrop(w,h,title,sub)
     diamond(55,39,6,colors[1]);txt(Cryptid and 'TOGETHER / CRYPTID' or 'BALATRO TOGETHER',70,27,23,muted)
     txt(title,46,65,55,ink,850)
     txt(sub or 'ONE TABLE. FOUR BUILDS. ONE SHARED RUN.',50,128,21,muted)
-    txt(BT.version..' / '..(BT.client.transport=='tcp' and 'DIRECT IP' or 'STEAM'),48,h-27,16,muted)
+    txt(BT.version..' / '..((BT.client.transport or BT.config.transport)=='tcp' and 'DIRECT IP' or 'STEAM'),48,h-27,16,muted)
     txt('F8  TABLE     ESC  BACK',w-315,h-27,16,muted,267,'right')
     if BT.state and BT.state.phase~='lobby' then
         local nav={{'TABLE','lobby'},{'GIFTS','donations'},{'BET POTS','pot'},{'REWARDS','dice'}}
@@ -190,8 +197,8 @@ function U.menu() U.navigate('home') end
 local function home(w,h)
     backdrop(w,h,'TOGETHER','SIMULTANEOUS CO-OP FOR 1–4 PLAYERS')
     group(0.03,function()
-        txt('FACE THE\nHARBINGER.',64,214,58,ink,555)
-        txt('It plays back. You push harder.\nIsolated saves. A separate test build.',67,365,27,muted,535)
+        txt('BUILD YOUR OWN DECK.\nBEAT BLINDS TOGETHER.',64,214,55,ink,585)
+        txt('Play your own hands and add your score to the team total.',67,365,27,muted,535)
         local still=BT.config.reduced_motion or (BT.config.motion or 1)==0
         local t=still and 0 or love.timer.getTime()*(BT.config.motion or 1)
         for i=1,4 do
@@ -204,28 +211,27 @@ local function home(w,h)
     group(0.09,function()
         local saved=BT.save and BT.save.summary
         rect(690,212,526,498,panel)
-        txt('TAKE YOUR SEAT',721,235,30,ink,464)
+        txt('PLAY TOGETHER',721,235,33,ink,464)
         input('DISPLAY NAME','username',722,316,462,48)
         button('HOST A TABLE',722,393,462,54,function() U.navigate('host') end)
-        button('JOIN FRIENDS',722,461,462,49,function() U.navigate('join') end,muted)
+        button('JOIN A TABLE',722,461,462,49,function() U.navigate('join') end,muted)
         button('SAVED RUNS / '..#(BT.save.entries or {}),722,528,462,46,function() BT.save.refresh();U.saves_page=1;U.navigate('saves') end,colors[2])
         if saved then
-            txt('ANTE '..saved.ante..' / '..saved.players..' BUILDS / '..os.date('%b %d %H:%M',saved.at),722,583,18,muted,462,'center')
-            if not saved.compatible then txt('Save needs its original Cryptid pack/settings.',722,583,17,colors[4],462,'center') end
-        else
-            txt('MANUAL CHECKPOINTS / EVERY RUN HAS ITS OWN SEAT',722,583,17,muted,462,'center')
+            local summary=saved.compatible and ('Latest save / Ante '..saved.ante..' / '..os.date('%b %d %H:%M',saved.at))
+                or 'Latest save requires its original mod settings'
+            txt(summary,722,583,18,saved.compatible and muted or colors[4],462,'center')
         end
         local sy=620
         button('OPTIONS',722,sy,145,39,function() U.return_to='home';U.navigate('settings') end,muted)
         button('CREDITS',880,sy,145,39,function() U.credits_return='home';U.navigate('credits') end,colors[3])
         button('BACK',1038,sy,146,39,close,muted)
-        txt('RUNNING '..BT.version..' / SIX-DIGIT CODES',722,sy+63,19,colors[1],462,'center')
     end)
 end
 local function connect_screen(w,h,is_host)
-    backdrop(w,h,is_host and 'HOST A TABLE' or 'JOIN THE TABLE',is_host and 'A PRIVATE TABLE FOR YOUR FRIENDS' or 'YOUR BUILD. YOUR CARDS. YOUR TEAM.')
+    backdrop(w,h,is_host and 'HOST A TABLE' or 'JOIN THE TABLE',is_host and 'Choose your seats, deck and connection.' or 'Join with a Steam table code or a Direct IP address.')
     local x=w/2-300; local y=190
     local steam=BT.config.transport~='tcp'
+    rect(x-28,y-12,656,is_host and 535 or 429,panel)
     if is_host then
         txt('PLAYERS AT THIS TABLE',x,y,26,muted)
         for i=1,4 do button(tostring(i),x+(i-1)*153,y+42,141,53,function() BT.config.intended_players=i; BT.persist() end,palette(i),true)
@@ -268,8 +274,8 @@ local function connect_screen(w,h,is_host)
         end
     end
     local by=is_host and y+452 or y+342
-    button(is_host and 'OPEN TABLE' or 'JOIN TABLE',x,by,390,53,function() BT.persist(); if is_host then BT.client.host(steam and 'steam' or 'tcp') elseif steam then BT.client.join_code(BT.config.room_code) else BT.client.join() end end)
-    button('BACK',x+406,by,194,53,function() U.screen='home'; U.focus=nil end,muted)
+    button(is_host and 'OPEN TABLE' or 'JOIN TABLE',x,by,390,53,function() submit_connection(is_host) end)
+    button('BACK',x+406,by,194,53,function() U.navigate('home') end,muted)
 end
 local function steam_friends(w,h)
     backdrop(w,h,'INVITE YOUR FRIENDS','AN INVITE OR SIX DIGITS. SAME TABLE.')
@@ -320,15 +326,30 @@ local function name_screen(w,h)
     button('SAVE NAME',x,458,390,53,function() BT.client.rename(BT.config.username) end)
     button('BACK',x+406,458,194,53,function() U.screen='lobby'; U.focus=nil end,muted)
 end
+local function cancel_join()
+    local transport=BT.client.transport
+    BT.client.stop()
+    BT.config.transport=transport or BT.config.transport
+    BT.message=nil
+    U.navigate('join',true)
+end
 local function lobby(w,h)
     local s=BT.state
     backdrop(w,h,s and s.phase=='resuming' and 'WELCOME BACK.' or 'YOUR TABLE',s and s.phase=='resuming' and 'ORIGINAL PLAYERS JOIN WITH THE NEW CODE. EVERY BUILD RETURNS.' or s and 'GET READY. YOUR NEXT RUN STARTS TOGETHER.' or 'FINDING YOUR FRIEND\'S TABLE...')
-    rect(w-271,87,214,40,colors[2],7)
-    txt('BETA / '..BT.version,w-263,94,23,bg,198,'center')
+    if not s then
+        local status=(BT.client.connecting or BT.client.retry_at) and 'Connecting to the host...' or 'Waiting for the host to confirm your seat...'
+        rect(w/2-300,250,600,220,panel)
+        txt(status,w/2-270,295,32,ink,540,'center')
+        button('CANCEL JOIN',w/2-145,388,290,48,cancel_join,muted)
+        return
+    end
     button('BOSS STAKES / '..BT.Session.Harbinger.tier(s or BT.config).name,w-401,137,344,32,function() U.navigate('boss_lab') end,colors[3])
+    local ready_count=0
     local start=math.max(190,h*0.24); local gap=18; local width=math.min((w-130)/4,264); local x=(w-width*4-gap*3)/2
     for i=1,4 do
         local p=s and s.players[tostring(i)]; local px=x+(i-1)*(width+gap); local c=palette(i)
+        local unused=i>s.intended and not p
+        if p and p.connected and p.ready and not p.withdrawn then ready_count=ready_count+1 end
         local animated=not BT.config.reduced_motion and (BT.config.motion or 1)>0
         local entrance=motion.reveal(U.screen_age*(BT.config.motion or 1),(i-1)*0.045,not animated)
         local start=start+(1-entrance)*32
@@ -340,7 +361,7 @@ local function lobby(w,h)
         local bob=animated and math.sin(love.timer.getTime()*1.5+i)*1.5 or 0
         diamond(px+width/2,start+69+bob,24,c,p and 1 or 0.16)
         txt(tostring(i),px+width/2-18,start+56+bob,26,p and bg or muted,36,'center')
-        txt(p and p.name or 'OPEN SEAT',px+12,start+108,30,p and ink or muted,width-24,'center')
+        txt(p and p.name or unused and 'UNUSED SEAT' or 'OPEN SEAT',px+12,start+108,30,p and ink or muted,width-24,'center')
         if not p and s and s.phase=='lobby' and BT.client.model and i<=s.intended then
             button('ADD BOT',px+12,start+210,width-24,28,BT.bots.add,colors[3])
         elseif p and p.bot and s.phase=='lobby' and BT.client.model then
@@ -350,7 +371,7 @@ local function lobby(w,h)
         elseif p and p.steam_name then txt(p.steam_name,px+10,start+149,16,muted,width-20,'center') end
         local ry=start+175-(animated and math.max(0,ready-1)*10 or 0)
         rect(px+30,ry,width-60,27,p and p.ready and shade(c,0.35) or bg,6)
-        local status=p and (p.connected and (s.phase=='resuming' and (p.restore_done and 'RESTORED' or 'RESTORING...') or p.ready and 'READY' or 'NOT READY') or 'OFFLINE') or 'WAITING'
+        local status=p and (p.connected and (s.phase=='resuming' and (p.restore_done==s.resume_checkpoint and 'RESTORED' or 'RESTORING...') or p.ready and 'READY' or 'NOT READY') or p.withdrawn and 'RETIRED' or 'OFFLINE') or unused and 'NOT IN PARTY' or 'WAITING'
         txt(status,px+32,ry+3,19,p and p.ready and c or muted,width-64,'center')
         if p and not p.connected and not p.bot and BT.client.model and i~=1 then
             button('RETIRE SEAT',px+12,start+210,width-24,28,function() BT.client.drop(i) end,colors[4])
@@ -364,8 +385,10 @@ local function lobby(w,h)
     local y=start+280
     if s and s.phase=='lobby' then
         button(me() and me().ready and 'UNREADY' or 'READY UP',w/2-305,y,295,55,BT.client.ready)
-        button('START RUN',w/2+10,y,295,55,BT.client.start,colors[2],BT.client.model~=nil)
-        txt('Requires '..s.intended..' ready player'..(s.intended==1 and '' or 's')..' / '..BT.Session.deck_name(s.deck)..' / Seed '..(s.custom_seed~='' and s.custom_seed or 'RANDOM')..' / ENDLESS',w/2-445,y+69,21,muted,890,'center')
+        local can_start=BT.client.model~=nil and ready_count==s.intended
+            and (BT.client.transport~='steam' or BT.steam.lobby)
+        button(BT.client.model and 'START RUN' or 'HOST STARTS THE RUN',w/2+10,y,295,55,BT.client.start,colors[2],not not can_start)
+        txt(ready_count..' / '..s.intended..' READY  /  '..BT.Session.deck_name(s.deck)..'  /  SEED '..(s.custom_seed~='' and s.custom_seed or 'RANDOM'),w/2-445,y+69,21,muted,890,'center')
     elseif s and s.phase=='resuming' then
         local restored,expected=0,0
         for _,p in pairs(s.players) do if not p.withdrawn then expected=expected+1;if p.connected and p.restore_done==s.resume_checkpoint then restored=restored+1 end end end
@@ -382,16 +405,18 @@ local function lobby(w,h)
         button('SAVE CHECKPOINT',w/2+10,y+207,295,35,function() BT.save.request(false) end,muted,not s.manual_save_requested)
     end
     if BT.client.transport=='steam' then
-            local code=BT.client.model and (BT.steam.code_ready and BT.steam.code) or s and s.room_code
+            local code
+            if BT.client.model then code=BT.steam.code_ready and BT.steam.code
+            else code=s.room_code end
             txt(code and ('TABLE CODE  '..code:sub(1,3)..' '..code:sub(4)) or 'MAKING A FRESH TABLE CODE...',w/2-400,y+107,34,colors[1],800,'center')
             local open=code and s and (s.phase=='lobby' or s.phase=='resuming')
             button('INVITE FRIENDS',w/2-305,y+154,240,35,BT.steam.friends,colors[1],open and BT.client.model~=nil)
             button('COPY CODE',w/2-53,y+154,172,35,function() love.system.setClipboardText(code); BT.notice('Six-digit table code copied.') end,muted,open)
             button('NEW CODE',w/2+131,y+154,174,35,BT.steam.rotate_code,muted,open and BT.client.model~=nil)
     elseif BT.client.model then
-            txt('DIRECT IP TABLE : '..BT.config.port..'  /  PIN '..BT.config.pin,w/2-400,y+111,27,colors[1],800,'center')
+            txt('DIRECT IP TABLE : '..BT.config.port..'  /  PIN '..BT.client.pin,w/2-400,y+111,27,colors[1],800,'center')
             button('CHANGE PIN',w/2-305,y+153,190,35,function() BT.config.host_pin=BT.client.pin; U.screen='pin'; U.focus='host_pin' end,muted)
-            button('COPY PIN + PORT',w/2-100,y+153,405,35,function() love.system.setClipboardText('TCP port '..BT.config.port..' / PIN '..BT.config.pin); BT.notice('PIN and port copied. Share your host IP separately.') end,muted)
+            button('COPY PIN + PORT',w/2-100,y+153,405,35,function() love.system.setClipboardText('TCP port '..BT.config.port..' / PIN '..BT.client.pin); BT.notice('PIN and port copied. Share your host IP separately.') end,muted)
     end
     button('LEAVE',w-160,h-73,120,35,function() BT.client.stop(); U.navigate('home') end,colors[4],not (s and s.phase=='saving'))
     button('SETTINGS',w-320,h-73,145,35,function() U.return_to='lobby'; U.screen='settings' end,muted)
@@ -759,10 +784,17 @@ function U.draw()
     end
     U.opacity=1
     if BT.message and love.timer.getTime()-(BT.message_time or 0)<8 then
-        local compact=U.screen=='admin' or U.screen=='boss_rewards' or U.screen=='dice' or U.screen=='pot' or U.screen=='donations' or U.screen=='steam_friends' or U.screen=='saves' or U.screen=='credits'
-        local top=compact and h-35 or h-85
-        g.origin(); rect(w/2-math.min(w-30,800)/2,top,math.min(w-30,800),compact and 28 or 48,bg)
-        txt(BT.message,w/2-math.min(w-50,780)/2,top+(compact and 4 or 11),compact and 16 or 22,ink,math.min(w-50,780),'center')
+        g.origin()
+        if U.screen=='lobby' then
+            g.translate(U.modal.x,U.modal.y); g.scale(U.modal.scale)
+            rect(645,79,578,48,panel)
+            txt(BT.message,657,91,19,ink,554,'center')
+        else
+            local compact=U.screen=='admin' or U.screen=='boss_rewards' or U.screen=='dice' or U.screen=='pot' or U.screen=='donations' or U.screen=='steam_friends' or U.screen=='saves' or U.screen=='credits'
+            local top=compact and h-35 or h-85
+            rect(w/2-math.min(w-30,800)/2,top,math.min(w-30,800),compact and 28 or 48,bg)
+            txt(BT.message,w/2-math.min(w-50,780)/2,top+(compact and 4 or 11),compact and 16 or 22,ink,math.min(w-50,780),'center')
+        end
     end
     g.pop()
 end
@@ -799,7 +831,9 @@ function U.install()
         if U.modal then px=(x-U.modal.x)/U.modal.scale; py=(y-U.modal.y)/U.modal.scale end
         if button==1 then
             for i=#U.hits,1,-1 do local hit=U.hits[i]
-                if px>=hit.x and px<=hit.x+hit.w and py>=hit.y and py<=hit.y+hit.h then hit.fn(); return end
+                if px>=hit.x and px<=hit.x+hit.w and py>=hit.y and py<=hit.y+hit.h then
+                    U.hits={}; hit.fn(); return
+                end
             end
         end
         if U.screen or U.modal then return end
@@ -821,19 +855,28 @@ function U.install()
             if BT.admin.allowed() then BT.admin.toggle(); return end
         end
         if k=='r' and BT.active() and (love.keyboard.isDown('lctrl') or love.keyboard.isDown('rctrl')) then BT.client.restart(); return end
-        if k=='f8' then if U.screen then close() else U.screen=BT.state and 'lobby' or 'home' end; return end
+        if k=='f8' then if U.screen then close() else U.navigate((BT.state or BT.client.connecting) and 'lobby' or 'home') end; return end
         if U.screen then
             local ctrl=love.keyboard.isDown('lctrl') or love.keyboard.isDown('rctrl')
             local shift=love.keyboard.isDown('lshift') or love.keyboard.isDown('rshift')
             local editor=U.ensure_editor()
             if editor and editor:key(k,ctrl,shift,isrepeat) then return end
-            if k=='escape' then if U.screen=='deck_options' then deck_view.back() else close() end
+            if k=='escape' then
+                if U.screen=='deck_options' then deck_view.back()
+                elseif U.screen=='lobby' and not BT.state then cancel_join()
+                elseif U.screen=='host' or U.screen=='join' or U.screen=='saves' then U.navigate('home')
+                elseif U.screen=='settings' then U.navigate(U.return_to or 'home')
+                elseif U.screen=='credits' then U.navigate(U.credits_return or 'home')
+                elseif U.screen=='name' or U.screen=='pin' or U.screen=='steam_friends' then U.navigate('lobby')
+                else close() end
             elseif k=='tab' then
                 local index=0; for i,f in ipairs(U.fields) do if f==U.focus then index=i end end
-                U.focus=U.fields[(index+(shift and -2 or 0))%math.max(1,#U.fields)+1];U.editor=nil;U.ensure_editor(true)
+                if index==0 then U.focus=U.fields[shift and #U.fields or 1]
+                else U.focus=U.fields[(index-1+(shift and -1 or 1))%#U.fields+1] end
+                U.editor=nil;U.ensure_editor(true)
             elseif (k=='return' or k=='kpenter') and not isrepeat then
-                if U.screen=='join' then
-                    if (BT.config.transport or 'steam')=='steam' then BT.client.join_code(BT.config.room_code) else BT.client.join() end
+                if U.screen=='join' or U.screen=='host' then
+                    submit_connection(U.screen=='host')
                 elseif U.screen=='name' then BT.client.rename(BT.config.username)
                 elseif U.screen=='pin' then if BT.client.set_pin(BT.config.host_pin) then U.navigate('lobby') end
                 else U.focus=nil end

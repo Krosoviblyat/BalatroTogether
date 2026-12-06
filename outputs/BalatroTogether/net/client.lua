@@ -80,7 +80,7 @@ function C.stop(keep)
         if BT.save and BT.save.connection_reset then BT.save.connection_reset() end
         if BT.bots then BT.bots.stop_all() end
         C.model=nil; C.id=nil; C.pending={}; C.callbacks={}; C.sequence=0; C.peers={}; C.hellos={}
-        BT.state=nil; BT.game.reset(); C.resume=nil; C.retry_at=nil; C.fatal=false
+        BT.state=nil; BT.game.reset(); C.resume=nil; C.retry_at=nil
         C.sent_revision=nil; C.sent_at=nil
         C.transport=nil; C.bot_port=nil; C.last_hello=nil
     end
@@ -120,9 +120,9 @@ function C.host(transport)
     BT.notice(transport=='steam' and 'Opening your Steam table...' or ('Hosting TCP port '..port..'. Share your reachable IP and the room PIN.'))
 end
 function C.join()
-    C.stop()
     local port=tonumber(BT.config.port)
     if not port or port%1~=0 or port<1024 or port>65535 or BT.config.address=='' then BT.notice('Enter a valid address and port.'); return end
+    C.stop()
     C.transport='tcp'; C.hosting=false; C.address=BT.config.address; C.port=port; C.pin=BT.config.pin
     if BT.save and BT.save.reconnect_token then C.resume=BT.save.reconnect_token(C.address,C.port) end
     C.connecting=true; C.retry_at=nil; C.retry_attempt=0
@@ -141,7 +141,7 @@ function C.join_code(value)
     if not code then BT.notice('Enter the host\'s current six-digit table code.');return end
     local available,err=BT.steam.available();if not available then BT.notice(err or 'Open Steam while signed in.');return end
     C.stop();C.transport='steam';C.hosting=false;C.connecting=true;C.retry_attempt=0;C.retry_at=nil
-    C.input,C.output=BT.steam.join_code(code);BT.config.room_code='';BT.config.steam_lobby=''
+    C.input,C.output=BT.steam.join_code(code)
     BT.ui.screen='lobby';BT.ui.focus=nil;BT.notice('Finding table '..code..' through Steam...')
 end
 local function newseed()
@@ -231,6 +231,13 @@ local function host_line(id,msg)
         elseif msg.type=='resync' then raw(id,{type='state',state=model_state(C.peers[id])}) end
     else reject(id,'Join the lobby before sending actions.') end
 end
+local function connection_failed(screen, message)
+    local transport=C.transport
+    C.stop()
+    if screen=='join' then BT.config.transport=transport or BT.config.transport end
+    BT.ui.screen=screen; BT.ui.focus=nil; BT.ui.closing=false
+    BT.notice(message)
+end
 local function client_line(msg)
     if msg.type=='welcome' then
         C.id=msg.id; C.resume=msg.resume; C.connecting=false; C.retry_attempt=0; C.retry_at=nil
@@ -245,8 +252,8 @@ local function client_line(msg)
     elseif msg.type=='checkpoint_chunk' and BT.save then BT.save.client_message(msg)
     elseif msg.type=='ack' then ack(msg.seq,msg.ok,msg.error)
     elseif msg.type=='error' then
-        BT.notice(msg.error)
-        if msg.fatal then C.retry_at=nil; C.resume=nil; C.connected=false; C.connecting=false; C.fatal=true; BT.ui.screen='join'; if C.transport=='steam' then BT.steam.stop() end end
+        if msg.fatal then connection_failed('join',msg.error)
+        else BT.notice(msg.error) end
     end
 end
 function C.update(dt)
@@ -289,22 +296,25 @@ function C.update(dt)
                 if C.model then
                     if C.peers[event.id] then C.model:disconnect(C.peers[event.id]); C.peers[event.id]=nil; snapshot() end
                     C.hellos[event.id]=nil
-                elseif not C.fatal then
+                else
                     C.connected=false; C.connecting=false
                     if C.resume then C.retry_at=C.clock+2; BT.notice('Connection lost. Reconnecting; keep this game open.')
-                    else BT.notice(event.error or 'Connection closed.') end
+                    else connection_failed('join',event.error or 'Connection closed.') end
                 end
             elseif event.type=='error' then
-                BT.notice(event.error)
-                if C.model then C.stop(); BT.ui.screen='host'
-                else C.connected=false; C.connecting=false
-                    if C.transport=='steam' then BT.steam.stop(); C.retry_at=nil; C.fatal=true; BT.ui.screen='join'
-                    elseif C.resume and not C.fatal then C.retry_at=C.clock+math.min(15,2^(C.retry_attempt or 1))
-                    else BT.ui.screen='join' end end
+                if C.model then connection_failed('host',event.error)
+                elseif C.transport=='tcp' and C.resume then
+                    C.connected=false; C.connecting=false
+                    C.retry_at=C.clock+math.min(15,2^(C.retry_attempt or 1))
+                    BT.notice(event.error)
+                else connection_failed('join',event.error) end
             end
         end
     end
-    if C.thread then local err=C.thread:getError(); if err then BT.notice('Networking worker: '..err); C.stop() end end
+    if C.thread then
+        local err=C.thread:getError()
+        if err then connection_failed(C.model and 'host' or 'join','Networking worker: '..err) end
+    end
     if C.model then
         for id,h in pairs(C.hellos) do if C.clock>h.expires and C.input then C.close_peer(id); C.hellos[id]=nil end end
         if C.model.revision~=C.last_snapshot then snapshot() end
@@ -312,7 +322,7 @@ function C.update(dt)
             for id,seat in pairs(C.peers) do raw(id,{type='state',state=model_state(seat)}) end
             C.sent_revision=C.model.revision; C.sent_at=C.clock
         end
-    elseif C.retry_at and C.clock>=C.retry_at and not C.fatal then
+    elseif C.retry_at and C.clock>=C.retry_at then
         C.retry_attempt=(C.retry_attempt or 0)+1; C.retry_at=nil
         if C.transport=='steam' then BT.steam.reconnect()
         else C.stop(true); spawn('join',C.address,C.port) end

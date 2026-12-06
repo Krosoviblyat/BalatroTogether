@@ -1,5 +1,12 @@
 # 0.8.14-dev
 
+## 0.8.15-dev
+
+- Simplify the main menu and show lobby readiness and unused seats.
+- Keep join details available after canceling or a connection failure.
+- Prevent early starts and improve keyboard and lobby navigation.
+
+
 - Gameplay refinements and regression checks.
 - Available through the existing permanent installer/updater.
 
