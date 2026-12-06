@@ -12,7 +12,7 @@ Select a player at the top, then grant one of:
 - Three banked free shop refreshes for this run.
 - +2 hands, +2 discards, +100 chips per hand or +20 Mult per hand for the next blind.
 
-The recipient must be connected, unready and between blinds, with no unfinished transfer or reward. Grants use the same native delivery receipts as normal rewards, so repeated network messages do not duplicate them. Pending native deliveries hold ready/restart controls. Grants and sync retries have no public admin feed announcement; admin cash also avoids a reward toast. The recipient can still see their changed native wallet/build. A deliberate party restart remains visible as a normal restart.
+The recipient must be connected in an active run and have no pending dice or pot delivery. The host accepts grants mid-blind and while the recipient is ready. Native cash, hand levels and refreshes apply when the recipient finishes their current action. NEXT bonuses still apply to the next blind. Grants use delivery receipts to prevent duplicates and can hold round transitions until delivery finishes. Grants stay out of the team feed, and admin cash skips the reward toast, coin sound and animated cash popup. The recipient can still see their changed wallet or build. A deliberate party restart remains visible as a normal restart.
 
 ## Run recovery
 

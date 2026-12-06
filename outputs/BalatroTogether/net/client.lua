@@ -108,7 +108,7 @@ function C.host(transport)
     C.stop(); C.transport=transport; C.pin=pin; BT.config.pin=pin; BT.persist()
     C.compat=BT.compat and BT.compat.signature()
     C.resume=token(); C.id=1; C.sequence=0
-    C.model=BT.Session.new{intended=BT.config.intended_players,scaling=BT.config.scaling,name=BT.config.username,token=C.resume,seed=seed,boss_stake=BT.config.boss_stake,boss_mode=BT.config.boss_mode,quick_duel=BT.config.quick_duel,deck=BT.config.deck or 'b_red',party_id=token():sub(1,32),save_autos=false}
+    C.model=BT.Session.new{intended=BT.config.intended_players,scaling=BT.config.scaling,name=BT.config.username,token=C.resume,seed=seed,boss_stake=BT.config.boss_stake,boss_mode=BT.config.boss_mode,quick_duel=BT.config.quick_duel,deck=BT.config.deck or 'b_red',starting_stats=BT.config.starting_stats,party_id=token():sub(1,32),save_autos=false}
     C.model.setup_choices=BT.compat and BT.compat.run_choices(C.model.deck,(BT.config.deck_options or {})[C.model.deck])
     C.model.players[1].steam_name=BT.steam.name()
     local identity=BT.steam.available and BT.steam.available()
@@ -149,6 +149,12 @@ local function newseed()
     for _=1,8 do local n=love.math.random(1,#alphabet); seed=seed..alphabet:sub(n,n) end
     return seed
 end
+function C.set_starting_stats(model,values)
+    if not model or model~=C.model then return nil,'Only the host can edit table settings.' end
+    local ok,err=model:set_starting_stats(values)
+    if ok then snapshot() end
+    return ok,err
+end
 function C.start()
     if not C.model then return end
     if C.transport=='steam' and not BT.steam.lobby then BT.notice('Wait for the Steam table to finish opening.'); return end
@@ -167,7 +173,10 @@ end
 function C.ready()
     if BT.donation and BT.donation.busy() then BT.notice('Finish the donation transfer first.'); return end
     if BT.pot and BT.pot.busy() then BT.notice('Finish the pot transfer first.'); return end
-    if BT.dice and BT.dice.busy() then BT.notice('Finish your reward die first.'); return end
+    if BT.dice and BT.dice.busy() then
+        if not BT.dice.silent_pending() then BT.notice('Finish your reward die first.') end
+        return
+    end
     local p=BT.state and BT.state.players[tostring(C.id)]
     if p then
         local data=BT.state.phase=='prepare' and BT.game.position() or {}

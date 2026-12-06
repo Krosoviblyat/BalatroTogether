@@ -32,6 +32,21 @@ test('all intended seats and ready states required',function()
     for i=1,4 do act(s,i,'ready',{ready=true}) end
     assert(s:start('COOPTEST')); assert(not s:join('Late','late'))
 end)
+test('host starting stats are shared, keep zero overrides, and retain deck defaults for omitted fields',function()
+    local s=room(2)
+    assert(next(s.starting_stats)==nil)
+    for i=1,2 do assert(act(s,i,'ready',{ready=true})) end
+    assert(s:set_starting_stats({hands=8,discards=0,dollars='5',unsupported=42}))
+    assert(not s.players[1].ready and not s.players[2].ready)
+    local guest=s:snapshot(2)
+    assert(guest.starting_stats.hands==8 and guest.starting_stats.discards==0 and guest.starting_stats.dollars==nil)
+    guest.starting_stats.hands=99; assert(s.starting_stats.hands==8)
+    assert(next(S.normalize_starting_stats({hands=0,discards=1.5,dollars=1000}))==nil)
+    for i=1,2 do assert(act(s,i,'ready',{ready=true})) end
+    assert(s:set_starting_stats({hands=8,discards=0}));assert(s.players[2].ready)
+    assert(s:start('STATS'));assert(not s:set_starting_stats({}))
+    assert(s:restart('STATS'));assert(s.starting_stats.hands==8 and s.starting_stats.discards==0)
+end)
 test('1–4 players target scales consistently',function()
     for n=1,4 do local s=start(n); eq(s:count(),n); eq(s.target,math.ceil(300*n^1.08)) end
 end)

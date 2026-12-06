@@ -19,13 +19,13 @@ return function(U,h)
             if p then h.button(p.name,60+(i-1)*295,224,280,40,function() V.target=i; V.confirm=nil end,V.target==i and violet or h.muted) end
         end
         local p=s.players[tostring(V.target)]
-        local enabled=(s.phase=='prepare' or s.phase=='shop') and p and p.connected and not p.ready and not p.busy
-            and not p.transferring and not BT.Session.Dice.pending(p) and not BT.Session.Pot.pending(p)
-        h.txt('Grants deliver while the selected player is unready between blinds.',60,282,21,h.muted,1160)
+        local enabled=BT.Session.Admin.grant_window(s.phase,p)
+            and not BT.Session.Dice.pending(p) and not BT.Session.Pot.pending(p)
+        h.txt('Grants arrive after the player’s current action. NEXT bonuses apply from the next blind.',60,282,21,h.muted,1160)
         for i,c in ipairs(choices) do
             local reward=c[2]
             h.button(c[1],60+(i-1)%3*255,326+math.floor((i-1)/3)*66,240,46,
-                function() BT.admin.action('admin_grant',{target=V.target,reward=reward}) end,violet,enabled)
+                function() BT.admin.action('admin_grant',{target=V.target,reward=reward}) end,violet,enabled==true)
         end
         h.rect(850,326,370,310,h.panel,12)
         h.txt('RUN RECOVERY',875,341,28,gold,320)

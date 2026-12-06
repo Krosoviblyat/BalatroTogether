@@ -78,7 +78,7 @@ function D.apply(m,id,kind,d)
         p.dice_effect_received=d.total; return true
     elseif kind=='dice_received' then
         if not integer(d.total,0,1000000) or d.total~=(p.dice_credit or 0) then return nil,'Stale dice payout receipt.' end
-        p.dice_received=d.total; return true
+        p.dice_received=d.total; p.dice_silent_received=p.dice_silent_credit or 0; return true
     end
     return nil,'Unknown dice action.'
 end

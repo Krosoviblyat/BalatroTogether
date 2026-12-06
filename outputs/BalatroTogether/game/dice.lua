@@ -4,6 +4,16 @@ function D.busy()
     local p=me()
     return D.pending~=nil or (p and BT.Session.Dice.pending(p)) or false
 end
+function D.silent_pending()
+    local p=me()
+    if not p or D.pending or p.dice_rolling or not BT.Session.Dice.pending(p) then return false end
+    local quiet_received=p.dice_silent_received or math.min(p.dice_received or 0,D.silent_applied or 0)
+    if (p.dice_credit or 0)-(p.dice_silent_credit or 0)>(p.dice_received or 0)-quiet_received then return false end
+    for i=(p.dice_effect_received or 0)+1,#(p.dice_effects or {}) do
+        if not p.dice_effects[i].silent then return false end
+    end
+    return true
+end
 function D.available(kind)
     local p=me()
     local between=BT.pot.available() or ((kind=='gold' or kind=='boss') and BT.state and BT.state.phase=='victory' and BT.pot.settled()
@@ -55,7 +65,7 @@ function D.apply_effects(p)
     end
     if not step.rerolls then
         G.GAME.bt_boss_rerolls=(G.GAME.bt_boss_rerolls or 0)+effect.rerolls; step.rerolls=true
-        if calculate_reroll_cost and G.GAME.current_round then calculate_reroll_cost(true) end
+        if effect.rerolls>0 and calculate_reroll_cost and G.GAME.current_round then calculate_reroll_cost(true) end
     end
     D.effect_applied=index
 end
@@ -115,11 +125,15 @@ function D.update(dt)
     end
     local total=p.dice_credit or 0
     if total>D.applied and BT.pot.settled() then
+        local silent=math.min(total-D.applied,math.max(0,(p.dice_silent_credit or 0)-(D.silent_applied or 0)))
+        if silent>0 and BT.pot.change_money(silent,true) then
+            D.applied=D.applied+silent
+            D.silent_applied=(D.silent_applied or 0)+silent
+        end
         local amount=total-D.applied
-        if BT.pot.change_money(amount) then
-            local silent=math.max(0,(p.dice_silent_credit or 0)-(D.silent_applied or 0))
-            D.applied=total;D.silent_applied=p.dice_silent_credit or 0
-            if amount>silent then BT.notice('Reward dice awarded $'..(amount-silent)..'.') end
+        if amount>0 and (D.silent_applied or 0)==(p.dice_silent_credit or 0) and BT.pot.change_money(amount) then
+            D.applied=total
+            BT.notice('Reward dice awarded $'..amount..'.')
         end
     end
     if D.applied==total and total>(p.dice_received or 0) and BT.client.connected and D.clock-D.ack_at>0.5 then
@@ -140,7 +154,10 @@ function D.install()
     for _,name in ipairs({'buy_from_shop','sell_card','use_card','reroll_shop','toggle_shop','select_blind','play_cards_from_highlighted','discard_cards_from_highlighted'}) do
         local original=G.FUNCS[name]
         if original then G.FUNCS[name]=function(...)
-            if D.busy() then BT.notice('Finishing your reward die...'); return end
+            if D.busy() then
+                if not D.silent_pending() then BT.notice('Finishing your reward die...') end
+                return
+            end
             return original(...)
         end end
     end

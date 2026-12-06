@@ -22,11 +22,17 @@ test('admin rewards use normal delivery barriers and duplicate action sequences 
     assert(act(m,2,'dice_received',{total=100})); assert(act(m,1,'admin_grant',{target=2,reward='wheel'})); assert(m.players[2].dice_boss==1)
     assert(act(m,1,'admin_grant',{target=2,reward='levels'})); assert(m.players[2].dice_effects[1].levels==1)
 end)
-test('admin grants reject unfinished blinds, ready targets, invalid prizes and invalid seats',function()
-    local m=new(); m.phase='blind'; assert(not act(m,1,'admin_grant',{target=2,reward='gold'}))
-    m.phase='shop'; m.players[2].ready=true; assert(not act(m,1,'admin_grant',{target=2,reward='gold'})); m.players[2].ready=false
+test('admin grants reach a busy remote seat mid-blind and a ready seat in the shop without party events',function()
+    local m=new(); local p=m.players[2]; local events=#m.events
+    m.phase='blind'; p.busy=true
+    assert(act(m,1,'admin_grant',{target=2,reward='cash25'}))
+    assert(p.dice_credit==25 and p.dice_silent_credit==25 and #m.events==events and p.busy)
+    assert(act(m,2,'dice_received',{total=25})); assert(p.dice_silent_received==25)
+    m.phase='shop'; p.busy=false; p.ready=true
+    assert(act(m,1,'admin_grant',{target=2,reward='levels'}))
+    assert(p.ready and p.dice_effects[1].silent)
     assert(not act(m,1,'admin_grant',{target=9,reward='gold'})); assert(not act(m,1,'admin_grant',{target=2,reward='execute_lua'}))
-    assert(not m.players[2].dice_gold)
+    m.phase='lobby'; assert(not act(m,1,'admin_grant',{target=2,reward='gold'}))
 end)
 test('recovery retries do not skip native entry or shop barriers and can retire only absent peers',function()
     local m=new(); assert(act(m,1,'admin_retry')); assert(m.phase=='shop' and m.admin_recovery==1 and not m.players[2].shop_done)
@@ -53,7 +59,9 @@ test('slash opens the owner panel while text inputs keep normal typing behavior'
     BT.id='BalatroTogether'; BT.config={}; BT.active=function() return false end; BT.persist=noop
     BT.dice={}; BT.steam.available=function() return {id=S.Admin.OWNER} end
     BT.admin=dofile(ROOT..'/game/admin.lua'); BT.ui=dofile(ROOT..'/ui/interface.lua'); BT.ui.install()
-    love.keypressed('/'); assert(BT.ui.screen=='admin'); love.keypressed('/'); assert(not BT.ui.screen)
+    love.keypressed('/'); assert(BT.ui.screen=='admin')
+    love.keypressed('/','/',true); assert(BT.ui.screen=='admin')
+    love.keypressed('/'); assert(not BT.ui.screen)
     BT.ui.screen='settings'; BT.ui.focus='username'; love.keypressed('/'); assert(BT.ui.screen=='settings')
     BT.ui.screen=nil; BT.ui.focus=nil; G.CONTROLLER.text_input_hook={}; love.keypressed('/'); assert(not BT.ui.screen and fallback==1)
     G.CONTROLLER.text_input_hook=nil; BT.steam.available=function() return {id='76561198000000002'} end; love.keypressed('/'); assert(not BT.ui.screen and fallback==2)

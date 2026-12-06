@@ -13,20 +13,26 @@ return function(U,h)
             local back=G.P_CENTERS[key]
             if back then return SMODS.create_sprite(0,0,G.CARD_W,G.CARD_H,G.ASSET_ATLAS[back.atlas or 'centers'],back.pos) end
         else
-            local native=SMODS.RunSelect.Pages[page]
-            if native and native.create_selection_card then
-                local card=native:create_selection_card(key,1,{T={x=0,y=0}})
-                if card then
-                    card.no_ui=true
-                    -- Native tilt assumes the game canvas rather than this scaled menu.
-                    card.mouse_damping=1000000
-                    card.states.collide.can=false
-                    card.states.click.can=false
-                    card.states.hover.can=false
-                    card.states.drag.can=false
-                end
-                return card
+            local center=page=='cry_edeck_enh' and G.P_CENTERS[key] or G.P_CENTERS.c_base
+            local card=Card(0,0,G.CARD_W,G.CARD_H,G.P_CARDS.S_A,center)
+            card.no_ui=true
+            -- Native tilt assumes the game canvas rather than this scaled menu.
+            card.mouse_damping=1000000
+            card.states.collide.can=false
+            card.states.click.can=false
+            card.states.hover.can=false
+            card.states.drag.can=false
+            if page=='cry_edeck_ed' then card:set_edition(key,true,true)
+            elseif page=='cry_edeck_sl' then card:set_seal(key,true,true)
+            elseif page=='cry_edeck_st' then SMODS.change_base(card,key,'Ace')
+            elseif page=='cry_edeck_sk' then
+                if key=='all' then
+                    for _,sticker in pairs(SMODS.Stickers) do
+                        if not sticker.no_edeck then card:add_sticker(sticker.key,true) end
+                    end
+                else card:add_sticker(key,true) end
             end
+            return card
         end
     end
 

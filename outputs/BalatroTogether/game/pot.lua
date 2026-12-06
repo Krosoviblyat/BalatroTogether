@@ -24,7 +24,17 @@ function P.available()
         and not (BT.dice and BT.dice.busy())
         and (p.activity=='shopping' or p.activity=='blind_select' or p.activity=='waiting')
 end
-local function money(amount)
+local function money(amount,silent)
+    if silent then
+        -- A surprise credit updates the native wallet without ease_dollars' popup or coin sound.
+        G.GAME.dollars=G.GAME.dollars+amount
+        local display=G.HUD and G.HUD:get_UIE_by_ID('dollar_text_UI')
+        if display and display.config.object then
+            local object=display.config.object
+            pcall(object.update,object)
+        end
+        return true
+    end
     -- instant=true changes dollars synchronously; never queue a replayable credit.
     -- Retain the native money HUD, unlock and statistic behaviour.
     local before=G.GAME.dollars

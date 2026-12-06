@@ -108,6 +108,7 @@ local function status()
 end
 function B.ready()
     if not active() then BT.client.ready(); return end
+    if BT.dice and BT.dice.silent_pending and BT.dice.silent_pending() then return end
     if G.booster_pack or G.STATE~=G.STATES.BLIND_SELECT or not G.blind_select or not settled() then
         BT.notice('Finish your current action, leave the shop, and reach blind selection first.'); return
     end
@@ -306,7 +307,9 @@ function B.update(dt)
         if not BT.Session.valid_deck(deck) or not G.P_CENTERS[deck] then BT.notice('Host selected an unavailable deck.'); return end
         G.GAME.viewed_back=Back(G.P_CENTERS[deck])
         B.internal_start=true
-        B.refs.start_run(nil,BT.compat and BT.compat.prepare_run(deck,BT.state.seed) or {stake=1,seed=BT.state.seed})
+        local args=BT.compat and BT.compat.prepare_run(deck,BT.state.seed) or {stake=1,seed=BT.state.seed}
+        args.bt_starting_stats=BT.Session.normalize_starting_stats(BT.state.starting_stats)
+        B.refs.start_run(nil,args)
         B.internal_start=false
         return
     end

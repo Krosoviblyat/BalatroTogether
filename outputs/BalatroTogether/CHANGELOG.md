@@ -3,7 +3,9 @@
 - Simplify the main menu and show lobby readiness and unused seats.
 - Keep join details available after canceling or a connection failure.
 - Prevent early starts and improve keyboard and lobby navigation.
-- Preview Cryptid editions, enhancements, stickers, suits, seals, and Antimatter deck backs in Deck Options.
+- Preview Cryptid editions, enhancements, stickers, suits, and seals on sample playing cards, and inspect Antimatter deck backs.
+- Hosts can replace starting hands, discards, or cash for everyone while keeping the selected deck's defaults for fields left blank.
+- Owner grants can deliver mid-blind at the next safe moment; surprise cash skips the popup, sound, and toast.
 
 # 0.8.14-dev
 

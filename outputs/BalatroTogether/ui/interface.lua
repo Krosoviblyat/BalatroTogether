@@ -91,17 +91,19 @@ end
 function U.ensure_editor(select_all)
     local key=U.focus;if not key then U.editor=nil;U.editor_key=nil;return end
     local pot=key=='pot_amount' and pot_view
-    local value=pot and pot.get_entry() or BT.config[key] or ''
+    local stats=U.screen=='starting_stats' and U.stats_draft
+    local source=stats or BT.config
+    local value=pot and pot.get_entry() or source[key] or ''
     if U.editor_key~=key or not U.editor then
-        local digits=key=='room_code' or key=='pin' or key=='host_pin' or key=='port' or pot
-        U.editor=TextInput.new{value=value,select_all=select_all,limit=pot and 5 or (key=='room_code' or key=='pin' or key=='host_pin') and 6 or key=='seed' and 8 or key=='port' and 5 or (key=='username' or key=='friend_search') and 24 or 100,
+        local digits=key=='room_code' or key=='pin' or key=='host_pin' or key=='port' or pot or stats
+        U.editor=TextInput.new{value=value,select_all=select_all,limit=stats and 3 or pot and 5 or (key=='room_code' or key=='pin' or key=='host_pin') and 6 or key=='seed' and 8 or key=='port' and 5 or (key=='username' or key=='friend_search') and 24 or 100,
             filter=function(text)
                 if pot then text=text:gsub('[%s,$]','');if text:find('[^0-9]') then return end;return text end
                 if digits then return text:gsub('[^0-9]','') end
                 if key=='seed' then return text:upper():gsub('[^A-Z0-9]','') end
                 return text
             end,
-            changed=function(text) if pot then pot.edit_entry(text) else BT.config[key]=text end end,
+            changed=function(text) if pot then pot.edit_entry(text) else source[key]=text end end,
             clipboard=function(mode,text) if mode=='read' then return love.system.getClipboardText() end;love.system.setClipboardText(text) end}
         U.editor_key=key
     elseif U.editor.value~=value then U.editor.value=value;U.editor.cursor=#value;U.editor.anchor=#value end
@@ -120,11 +122,12 @@ local function field_text(value,x,y,w,h,size)
     if e and e.blink%1<0.58 then col(ink);g.setLineWidth(2);local at=x+f:getWidth(value:sub(1,e.cursor))-scroll;g.line(at,y+3,at,y+h-4) end
     if sx then g.setScissor(sx,sy,sw,sh) else g.setScissor() end
 end
-local function input(label,key,x,y,w,h)
+local function input(label,key,x,y,w,h,source)
+    local value=(source or BT.config)[key] or ''
     txt(label,x,y-24,21,muted,w)
     rect(x,y,w,h,U.focus==key and {0.13,0.23,0.28} or panel,7)
-    if U.focus==key then field_text(BT.config[key] or '',x+12,y+8,w-24,h-13,28)
-    else txt(BT.config[key] or '',x+12,y+8,28,ink,w-24) end
+    if U.focus==key then field_text(value,x+12,y+8,w-24,h-13,28)
+    else txt(value,x+12,y+8,28,ink,w-24) end
     U.fields[#U.fields+1]=key
     hit(x,y,w,h,function() U.focus=key;U.editor=nil;U.ensure_editor(true) end,label)
 end
@@ -227,6 +230,60 @@ local function home(w,h)
         button('BACK',1038,sy,146,39,close,muted)
     end)
 end
+local function open_starting_stats(from_lobby)
+    U.stats_return=from_lobby and 'lobby' or 'host'
+    U.stats_model=from_lobby and BT.client.model or nil
+    U.stats_readonly=from_lobby and not U.stats_model
+    local stats=from_lobby and (BT.state.starting_stats or {}) or BT.config.starting_stats
+    U.stats_draft={}
+    for key,value in pairs(BT.Session.normalize_starting_stats(stats)) do U.stats_draft[key]=tostring(value) end
+    U.navigate('starting_stats')
+end
+local function save_starting_stats()
+    if U.stats_readonly then return end
+    local values={}
+    for _,field in ipairs(BT.Session.STARTING_STATS) do
+        local text=U.stats_draft[field.key]
+        if text and text~='' then
+            local value=tonumber(text)
+            if not value or value<field.min or value>field.max or value%1~=0 then
+                BT.notice(field.name..' must be '..field.min..'–'..field.max..', or blank for the deck default.')
+                return
+            end
+            values[field.key]=value
+        end
+    end
+    if U.stats_return=='lobby' then
+        local ok,err=BT.client.set_starting_stats(U.stats_model,values)
+        if not ok then BT.notice(err);return end
+    end
+    BT.config.starting_stats=values;BT.persist()
+    U.navigate(U.stats_return)
+end
+local function starting_stats(w,h)
+    backdrop(w,h,'STARTING STATS','Overrides replace the deck’s values for every player.')
+    if U.stats_return=='lobby' and not BT.state then U.navigate('home');return end
+    local x=w/2-340
+    rect(x-25,185,730,423,panel)
+    for i,field in ipairs(BT.Session.STARTING_STATS) do
+        local y=238+(i-1)*106
+        local value=U.stats_readonly and (BT.state.starting_stats or {})[field.key] or U.stats_draft[field.key]
+        local label=field.name..(U.stats_readonly and '' or '  /  '..field.min..'–'..field.max)
+        if U.stats_readonly then
+            txt(label,x,y,26,ink,350)
+            txt(value and tostring(value) or 'DECK DEFAULT',x+380,y,26,muted,300,'right')
+        else
+            input(label,field.key,x,y,420,48,U.stats_draft)
+            button('USE DECK DEFAULT',x+440,y,240,48,function() U.stats_draft[field.key]=nil end,muted,value~=nil and value~='')
+        end
+    end
+    if not U.stats_readonly then
+        txt('Leave a field blank to use the deck default.',x,555,22,muted,680)
+        button('APPLY',x,657,410,50,save_starting_stats)
+    end
+    button(U.stats_readonly and 'BACK TO TABLE' or 'CANCEL',U.stats_readonly and x or x+430,657,U.stats_readonly and 680 or 250,50,
+        function() U.navigate(U.stats_return) end,muted)
+end
 local function connect_screen(w,h,is_host)
     backdrop(w,h,is_host and 'HOST A TABLE' or 'JOIN THE TABLE',is_host and 'Choose your seats, deck and connection.' or 'Join with a Steam table code or a Direct IP address.')
     local x=w/2-300; local y=190
@@ -257,6 +314,7 @@ local function connect_screen(w,h,is_host)
             button('DECK OPTIONS',985,y+247,230,40,function() deck_view.open(false) end,colors[3])
             txt(BT.deck_choices.summary(BT.config.deck,choices),985,y+301,22,muted,230)
         end
+        button('STARTING STATS',985,y+365,230,36,function() open_starting_stats(false) end,colors[3])
         button(steam and 'STEAM - SELECTED' or 'USE STEAM',x,y+365,292,36,function() BT.config.transport='steam'; U.focus=nil; BT.persist() end,steam and colors[1] or muted)
         button(not steam and 'DIRECT IP - SELECTED' or 'USE DIRECT IP',x+308,y+365,292,36,function() BT.config.transport='tcp'; U.focus=nil; BT.persist() end,not steam and colors[2] or muted)
         txt(steam and 'No IP, PIN or port forwarding. Add bots in the lobby.' or 'Direct IP requires a reachable host port and room PIN.',x,y+414,21,muted,600)
@@ -423,6 +481,9 @@ local function lobby(w,h)
     button('CREDITS',w-480,h-73,145,35,function() U.credits_return='lobby';U.navigate('credits') end,colors[3])
     if s then
         txt('PARTY / '..BT.Session.deck_name(s.deck),60,h-65,21,muted,570)
+        if s.phase=='lobby' then
+            button('STARTING STATS',310,h-107,200,32,function() open_starting_stats(true) end,colors[3])
+        end
         if #BT.deck_choices.pages(s.deck,s.setup_choices,true)>0 then button('DECK SETTINGS',60,h-107,240,32,function() deck_view.open(true) end,colors[3]) end
     end
 end
@@ -753,6 +814,7 @@ function U.draw()
         if U.screen=='home' then home(1280,800)
         elseif U.screen=='host' then connect_screen(1280,800,true)
         elseif U.screen=='deck_options' then deck_view.draw(1280,800)
+        elseif U.screen=='starting_stats' then starting_stats(1280,800)
         elseif U.screen=='join' then connect_screen(1280,800,false)
         elseif U.screen=='lobby' then lobby(1280,800)
         elseif U.screen=='boss_lab' then boss_view.rules(1280,800)
@@ -853,7 +915,10 @@ function U.install()
         if k=='space' and BT.dice.space and BT.dice.space(isrepeat) then U.screen='dice';return end
         if BT.dice.challenge and BT.dice.challenge() and (k=='f8' or k=='escape') then U.screen='dice';return end
         if k=='/' and not U.focus and not (G.CONTROLLER and G.CONTROLLER.text_input_hook) then
-            if BT.admin.allowed() then BT.admin.toggle(); return end
+            if BT.admin.allowed() then
+                if not isrepeat then BT.admin.toggle() end
+                return
+            end
         end
         if k=='r' and BT.active() and (love.keyboard.isDown('lctrl') or love.keyboard.isDown('rctrl')) then BT.client.restart(); return end
         if k=='f8' then if U.screen then close() else U.navigate((BT.state or BT.client.connecting) and 'lobby' or 'home') end; return end
@@ -866,6 +931,7 @@ function U.install()
                 if U.screen=='deck_options' then deck_view.back()
                 elseif U.screen=='lobby' and not BT.state then cancel_join()
                 elseif U.screen=='host' or U.screen=='join' or U.screen=='saves' then U.navigate('home')
+                elseif U.screen=='starting_stats' then U.navigate(U.stats_return)
                 elseif U.screen=='settings' then U.navigate(U.return_to or 'home')
                 elseif U.screen=='credits' then U.navigate(U.credits_return or 'home')
                 elseif U.screen=='name' or U.screen=='pin' or U.screen=='steam_friends' then U.navigate('lobby')
@@ -878,6 +944,8 @@ function U.install()
             elseif (k=='return' or k=='kpenter') and not isrepeat then
                 if U.screen=='join' or U.screen=='host' then
                     submit_connection(U.screen=='host')
+                elseif U.screen=='starting_stats' then
+                    if U.stats_readonly then U.navigate(U.stats_return) else save_starting_stats() end
                 elseif U.screen=='name' then BT.client.rename(BT.config.username)
                 elseif U.screen=='pin' then if BT.client.set_pin(BT.config.host_pin) then U.navigate('lobby') end
                 else U.focus=nil end

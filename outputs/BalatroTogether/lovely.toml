@@ -33,3 +33,19 @@ end
 """
 
 
+
+# Apply explicit party values after the deck and before native round and wallet setup.
+[[patches]]
+[patches.pattern]
+target = "game.lua"
+pattern = "self.GAME.round_resets.hands = self.GAME.starting_params.hands"
+position = "before"
+payload = """
+if args.bt_starting_stats then
+    for _, key in ipairs({'hands', 'discards', 'dollars'}) do
+        local value = args.bt_starting_stats[key]
+        if value ~= nil then self.GAME.starting_params[key] = value end
+    end
+end
+"""
+match_indent = true

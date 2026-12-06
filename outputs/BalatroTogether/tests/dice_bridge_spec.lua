@@ -21,6 +21,21 @@ test('free gold die animates before granting its native dollars exactly once des
     local payout=m.dice.rolls['1'].payout; assert(G.GAME.dollars==4+payout and #changes==1 and D.busy())
     tick(); assert(#changes==1); hold=false; tick(); assert(not D.busy() and #changes==1)
 end)
+test('remote admin cash waits for native safety and credits once without animated cash or a toast',function()
+    local safe=false; local notices=0
+    BT.notice=function() notices=notices+1 end
+    BT.pot.settled=function() return safe end
+    local deliveries={}
+    BT.pot.change_money=function(amount,silent)
+        deliveries[#deliveries+1]={amount,silent};G.GAME.dollars=G.GAME.dollars+amount;return true
+    end
+    m.phase='blind'
+    m.players[1].dice_credit=25;m.players[1].dice_silent_credit=25;BT.state=m:snapshot()
+    hold=true; tick(); assert(G.GAME.dollars==4 and D.silent_pending())
+    safe=true; tick(); assert(G.GAME.dollars==29 and D.silent_pending())
+    assert(#deliveries==1 and deliveries[1][1]==25 and deliveries[1][2] and notices==0)
+    hold=false; tick(); assert(not D.busy() and #deliveries==1)
+end)
 test('reduced motion resolves the same physical face without movement or lost rewards',function()
     BT.config.reduced_motion=true; D.roll('red'); tick(4)
     local r=m.dice.rolls['1']; assert(r.status=='settled' and m.players[1].dice_next_mult==r.face and #changes==0 and not D.busy())

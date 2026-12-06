@@ -44,6 +44,35 @@ local function player(id, name, token)
         hands=0, discards=0, money=0, jokers={}, consumables={}, deck={},
         last_hand='', busy=false, exhausted=false, ack=0, completed=0}
 end
+M.STARTING_STATS={
+    {key='hands',name='Hands per blind',min=1,max=20},
+    {key='discards',name='Discards per blind',min=0,max=20},
+    {key='dollars',name='Starting money',min=0,max=999},
+}
+function M.normalize_starting_stats(values)
+    local stats={}
+    if type(values)=='table' then
+        for _,field in ipairs(M.STARTING_STATS) do
+            local value=values[field.key]
+            if integer(value,field.min,field.max) then stats[field.key]=value end
+        end
+    end
+    return stats
+end
+function M:set_starting_stats(values)
+    if self.phase~='lobby' then return nil,'Starting stats can only change before the run.' end
+    local stats=M.normalize_starting_stats(values)
+    local previous=self.starting_stats or {}
+    for _,field in ipairs(M.STARTING_STATS) do
+        if previous[field.key]~=stats[field.key] then
+            self.starting_stats=stats
+            for _,player in pairs(self.players) do player.ready=false end
+            self:changed()
+            break
+        end
+    end
+    return true
+end
 function M.new(opts)
     opts=opts or {}
     local self=setmetatable({phase='lobby', revision=0, round=0, ante=1, blind_index=1,
@@ -51,7 +80,7 @@ function M.new(opts)
         seed='', target=0, score=0, lifetime_score=0, winner=nil, proposal=nil,
         completed_antes=0, protocol=M.PROTOCOL,run_id=0,restarts=0,
         boss_stake=opts.boss_stake or 1,boss_mode=opts.boss_mode or 'mixed',quick_duel=opts.quick_duel==true,
-        deck=opts.deck or 'b_red',custom_seed=opts.seed or '',endless=opts.endless~=false,donation_data={items={},seen={},history={},history_order={},counter=0}},M)
+        starting_stats=M.normalize_starting_stats(opts.starting_stats),deck=opts.deck or 'b_red',custom_seed=opts.seed or '',endless=opts.endless~=false,donation_data={items={},seen={},history={},history_order={},counter=0}},M)
     assert(M.valid_deck(self.deck),'Choose a vanilla deck.')
     if M.Pot then self.pot=M.Pot.empty() end
     if M.Dice then self.dice=M.Dice.empty() end
