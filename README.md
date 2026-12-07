@@ -185,7 +185,7 @@ These contributions are to the Balatro Together mod:
 - **Jager_1_2** — Game testing and ideas.
 - **.Draghail** — Art and developmental ideas.
 
-Balatro Together is a personal project developed with AI assistance from **Codex and Universal Modder**, along with my own ideas, artwork, designs, and plenty of testing with my friends.
+Balatro Together is a personal project developed with AI assistance from **Codex** for networking, along with my own ideas, artwork, designs, and plenty of testing with my friends.
 
 Huge thanks to my boys for playing this chaotic mess with me, giving me ideas, and encouraging me to actually release it publicly.
 
