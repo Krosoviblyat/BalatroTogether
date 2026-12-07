@@ -130,7 +130,7 @@ My newest custom Legendary Joker, complete with his own artwork!
 - Every second Negative Joker acquired turns a random non-Negative Joker you own into a Negative Joker.
 - Appears through the normal Legendary pool, including The Soul.
 
-He's basically a government official who benefits from everyone else's questionable investments.
+He's basically a fed who benefits from everyone else's questionable investments then blasts you with 5g waves.
 
 And yes, I made him look like Jimbo in a suit.
 
